@@ -781,6 +781,15 @@
      3. ゲーム状態・セーブ互換（shippingBox / breedAnimOn補完）
      ========================================================================== */
   let state = null;
+  let debugStart = 0, debugTaps = 0, debugLast = 0;
+  function armDebug() { debugStart = Date.now(); debugTaps = 0; debugLast = 0; }
+  function debugTap() {
+    if (state.debugMode || !debugStart || Date.now() - debugStart > 60000) return;
+    const now = Date.now();
+    debugTaps = debugLast && now - debugLast < 1500 ? debugTaps + 1 : 1;
+    debugLast = now;
+    if (debugTaps >= 10) { state.debugMode = true; saveState(); renderAll(); showToast('🛠 デバッグモード解放！交配タブにメニューを追加しました'); }
+  }
   let uiState = {
     activeTab: 'farm', farmTool: 'seed', selectedSeedIdx: 0,
     breedSlotA: null, breedSlotB: null,
@@ -1471,7 +1480,14 @@
     return { mode: 'gacha', badge: 'def', label: '🎲 親or別種ガチャ', text: `未登録異種：65%親 / 35%別種（確定枠以外1軸±1・レア特性2%）`, canRun: true };
   }
 
-  function executeBreeding() {
+  // 親が揃った瞬間に抽選。再描画やプレビューでは再抽選しない。
+  let pendingBreed = null;
+  function breedParentKey() {
+    const a = state.seeds[uiState.breedSlotA], b = state.seeds[uiState.breedSlotB];
+    if (!a || !b || typeof uiState.breedSlotB !== 'number') return null;
+    return JSON.stringify([a.vegId, a.stats, a.traits, b.vegId, b.stats, b.traits]);
+  }
+  function executeBreeding(previewOnly = false, prepareOnly = false) {
     const info = getBreedingPreviewInfo();
     if (!info.canRun) { showToast(info.text); return; }
 
@@ -1484,6 +1500,7 @@
     };
 
     if (uiState.breedSlotB === 'GOLD_CATALYST') {
+      if (previewOnly) { const t = [...lotA.traits]; if (!t.includes('golden')) { if (t.length >= 3) t.pop(); t.push('golden'); } openBreedResultModal(lotA.vegId, lotA.stats, t, false, '👁 結果プレビュー（消費なし）', '黄金付与・能力維持', 1, null, null, null); return; }
       state.goldSeeds--;
       const newStats = { ...lotA.stats }, newTraits = [...lotA.traits];
       if (!newTraits.includes('golden')) { if (newTraits.length >= 3) newTraits.pop(); newTraits.push('golden'); }
@@ -1499,6 +1516,9 @@
     const pA = { vegId: lotA.vegId, traits: [...lotA.traits] };
     const pB = { vegId: lotB.vegId, traits: [...lotB.traits] };
 
+    const key = breedParentKey();
+    let result = pendingBreed?.key === key ? pendingBreed : null;
+    if (!result) {
     const isSameSpecies = lotA.vegId === lotB.vegId;
     let resVegId = lotA.vegId, modeTitle = '';
     if (isSameSpecies) {
@@ -1552,14 +1572,21 @@
       if (rt) newTraits.push(rt);
     }
 
+    result = pendingBreed = { key, resVegId, newStats, newTraits, mutInfo, modeTitle };
+    }
+    if (prepareOnly) return;
+    const { resVegId, newStats, newTraits, mutInfo, modeTitle } = result;
+    const resultCount = state.debugMode && state.debugDouble ? 2 : 1;
+    if (previewOnly) { openBreedResultModal(resVegId, newStats, newTraits, false, '👁 確定結果プレビュー（消費なし）', mutInfo + '・親を選び直すまで結果は固定', resultCount, null, null, null); return; }
+    pendingBreed = null;
     if (idxA === idxB) consumeSeedLot(idxA, 2);
     else { consumeSeedLot(Math.max(idxA, idxB), 1); consumeSeedLot(Math.min(idxA, idxB), 1); }
 
     const wasNew = !state.discoveredVegs.includes(resVegId);
-    addSeedLot(resVegId, newStats, newTraits, 2);
+    addSeedLot(resVegId, newStats, newTraits, resultCount);
     uiState.breedSlotA = null; uiState.breedSlotB = null;
     Sound.playBreed(); saveState(); renderAll();
-    openBreedResultModal(resVegId, newStats, newTraits, wasNew, modeTitle, mutInfo, 2, snapshot, pA, pB);
+    openBreedResultModal(resVegId, newStats, newTraits, wasNew, modeTitle, mutInfo, resultCount, snapshot, pA, pB);
   }
 
   function openEquipActionModal(area, keyOrIdx) {
@@ -2678,6 +2705,8 @@
 
     const lotB = (typeof uiState.breedSlotB === 'number') ? state.seeds[uiState.breedSlotB] : null;
     const preview = getBreedingPreviewInfo();
+    if (preview.canRun && preview.mode !== 'gold') executeBreeding(false, true);
+    else pendingBreed = null;
     const filterBarHtml = renderFilterSortBar(state.seeds, 'seed');
     const seedEntries = applyFilterAndSort(state.seeds.map((s, idx) => ({ ...s, idx })), 'seed');
     const goldSelected = uiState.breedSlotB === 'GOLD_CATALYST';
@@ -2701,7 +2730,7 @@
           <span class="badge rare" style="margin-left:auto;">やり直し薬:${state.items.rewind}</span>
         </div>
         <button class="btn-primary" id="btnDoBreed" style="width:100%;padding:6px 10px;" ${!preview.canRun ? 'disabled' : ''}>
-          ${preview.mode === 'gold' ? '👑 黄金特性を付与する（親A消費なし）' : '🧬 交配する（種が2粒誕生）'}
+          ${preview.mode === 'gold' ? '👑 黄金特性を付与する（親A消費なし）' : `🧬 交配する（種が${state.debugMode && state.debugDouble ? 2 : 1}粒誕生）`}
         </button>
       </div>
 
@@ -2719,7 +2748,7 @@
           <div style="font-weight:900;font-size:16px;">×</div>
           ${renderBreedSlotHtml(uiState.breedSlotB, '親B / 触媒', 'clearSlotB')}
         </div>
-        <div style="margin-top:6px;font-size:11px;color:#ffd166;">${preview.text}</div>
+        <div style="margin-top:6px;font-size:11px;color:#ffd166;">${preview.text}${preview.canRun && preview.mode !== 'gold' ? '<br>🔒 親2つの選択時点で結果確定。交配ボタンで素材消費・種生成。' : ''}</div>
       </div>
 
       <div class="item-card gold-catalyst ${goldSelected ? 'selected' : ''} ${state.goldSeeds<=0 ? 'disabled' : ''}" id="btnSelectGoldCatalyst" style="margin-bottom:8px;">
@@ -2735,6 +2764,7 @@
         </div>
       </div>
 
+      ${state.debugMode ? `<div class="row-box"><strong>🛠 デバッグメニュー</strong><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"><button id="dbgDouble" class="btn-secondary">交配2粒: ${state.debugDouble?'ON':'OFF'}</button><button id="dbgMoney" class="btn-secondary">+10000G</button><button id="dbgPreview" class="btn-secondary" ${!preview.canRun?'disabled':''}>👁 結果確認アイテム（無消費）</button><button id="dbgRewind" class="btn-secondary">やり直し薬+10</button><button id="dbgOff" class="btn-danger">デバッグ終了</button></div></div>` : ''}
       ${filterBarHtml}
       <div class="section-title"><span>使用する種をタップ（A→Bの順でセット / 🔒素材不可）</span></div>`;
 
@@ -2762,22 +2792,29 @@
       saveState(); renderAll();
     };
     el.querySelector('#btnOpenRecipeDex').onclick = () => { Sound.playClick(); uiState.activeTab = 'contest'; uiState.contestSubTab = 'recipes'; renderAll(); };
-    const clrA = () => { Sound.playClick(); uiState.breedSlotA = null; renderAll(); };
-    const clrB = () => { Sound.playClick(); uiState.breedSlotB = null; renderAll(); };
+    const clrA = () => { pendingBreed = null; Sound.playClick(); uiState.breedSlotA = null; renderAll(); };
+    const clrB = () => { pendingBreed = null; Sound.playClick(); uiState.breedSlotB = null; renderAll(); };
     el.querySelector('#clearSlotA').onclick = clrA;
     el.querySelector('#clearSlotB').onclick = clrB;
     const stClrA = el.querySelector('#stickyClearA'), stClrB = el.querySelector('#stickyClearB');
     if (stClrA) stClrA.onclick = clrA;
     if (stClrB) stClrB.onclick = clrB;
-    el.querySelector('#btnDoBreed').onclick = executeBreeding;
+    el.querySelector('#btnDoBreed').onclick = () => executeBreeding();
+    if (state.debugMode) {
+      el.querySelector('#dbgDouble').onclick = () => { state.debugDouble = !state.debugDouble; saveState(); renderAll(); };
+      el.querySelector('#dbgMoney').onclick = () => { state.gold += 10000; saveState(); renderAll(); showToast('10000G獲得'); };
+      el.querySelector('#dbgPreview').onclick = () => executeBreeding(true);
+      el.querySelector('#dbgRewind').onclick = () => { state.items.rewind += 10; saveState(); renderAll(); };
+      el.querySelector('#dbgOff').onclick = () => { state.debugMode = false; state.debugDouble = false; saveState(); renderAll(); showToast('デバッグ終了'); };
+    }
     el.querySelector('#btnSelectGoldCatalyst').onclick = () => {
       if (state.goldSeeds <= 0) { showToast('黄金の種がありません（大会優勝で獲得できます）'); return; }
-      Sound.playClick(); uiState.breedSlotB = (uiState.breedSlotB === 'GOLD_CATALYST') ? null : 'GOLD_CATALYST'; renderAll();
+      pendingBreed = null; Sound.playClick(); uiState.breedSlotB = (uiState.breedSlotB === 'GOLD_CATALYST') ? null : 'GOLD_CATALYST'; renderAll();
     };
     el.querySelectorAll('[data-bseed]').forEach(c => c.onclick = () => {
       const idx = parseInt(c.dataset.bseed, 10);
       if (state.seeds[idx]?.locked) { showToast('🔒 ロック中の種は交配素材にできません'); return; }
-      Sound.playClick();
+      pendingBreed = null; Sound.playClick();
       if (uiState.breedSlotA === null) uiState.breedSlotA = idx;
       else if (uiState.breedSlotB === null) uiState.breedSlotB = idx;
       else if (uiState.breedSlotB === 'GOLD_CATALYST') uiState.breedSlotA = idx;
@@ -3187,7 +3224,7 @@
       const idxA = state.seeds.findIndex(s => s.vegId === r.a && !s.locked);
       const idxB = state.seeds.findIndex((s, i) => s.vegId === r.b && !s.locked && (r.a !== r.b || i !== idxA || s.count >= 2));
       if (idxA < 0 || idxB < 0) { showToast(`セットに必要なロック外の種（${VEGGIES[r.a].name}・${VEGGIES[r.b].name}）が足りません`); return; }
-      Sound.playClick(); uiState.breedSlotA = idxA; uiState.breedSlotB = idxB; uiState.activeTab = 'breed';
+      pendingBreed = null; Sound.playClick(); uiState.breedSlotA = idxA; uiState.breedSlotB = idxB; uiState.activeTab = 'breed';
       showToast(`🧬 ${VEGGIES[r.a].name} × ${VEGGIES[r.b].name} をセットしました！`); renderAll();
     });
 
@@ -3357,8 +3394,8 @@
         </div>
       </div>`;
 
-    const btns = [{ label: 'これで確定！', cls: 'btn-primary', onClick: closeModal }];
-    if (state.items.rewind > 0) {
+    const btns = [{ label: snapshot ? 'これで確定！' : '閉じる', cls: 'btn-primary', onClick: closeModal }];
+    if (snapshot && state.items.rewind > 0) {
       btns.unshift({
         label: `⏪ やり直し薬を使う (残${state.items.rewind})`,
         cls: 'btn-secondary',
@@ -3459,8 +3496,8 @@
         { label: 'キャンセル', cls: 'btn-secondary', onClick: closeModal },
         { label: '初期化する', cls: 'btn-danger', onClick: () => {
           localStorage.removeItem(SAVE_KEY);
-          state = createDefaultState();
-          uiState.selectedSeedIdx = 0; uiState.breedSlotA = null; uiState.breedSlotB = null; uiState.listVegFilter = 'all';
+          state = createDefaultState(); armDebug();
+          pendingBreed = null; uiState.selectedSeedIdx = 0; uiState.breedSlotA = null; uiState.breedSlotB = null; uiState.listVegFilter = 'all';
           state.nextWave = generateNextWave(state.day);
           state.pipoMood = getPipoMorningMessage();
           saveState(); closeModal(); renderAll();
@@ -3542,7 +3579,15 @@
   function stopLoop() { if (rafId !== null) { cancelAnimationFrame(rafId); rafId = null; } }
 
   function init() {
+    const freshSave = !localStorage.getItem(SAVE_KEY);
     state = loadState();
+    if (freshSave) armDebug();
+    document.addEventListener('click', e => {
+      const card = e.target.closest('[data-seed-idx], [data-bseed]');
+      if (!card) return;
+      const idx = Number(card.dataset.seedIdx ?? card.dataset.bseed);
+      if (state.seeds[idx]?.vegId === 'kabu') debugTap();
+    }, true);
     if (!state.nextWave) state.nextWave = generateNextWave(state.day);
     Sound.setMuted(!!state.settings.muted);
 
