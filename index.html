@@ -125,7 +125,7 @@
     .panel-pane { flex: 1; height: 100%; border-top: none; max-width: 580px; }
   }
   @media (max-width: 859px) {
-    .stage-pane.mode-split { height: 39%; min-height: 185px; }
+    .stage-pane.mode-split { height: 41%; min-height: 195px; }
     .stage-pane.mode-full { flex: 1; height: 100%; }
     .stage-pane.mode-hidden { display: none; }
     .panel-pane.mode-hidden { display: none; }
@@ -234,10 +234,14 @@
   }
   .item-card.disabled { opacity: 0.52; cursor: not-allowed; }
   .item-card.area-farm { border-left: 4px solid #52b788; }
+  .item-card.card-seed { border-left: 4px solid #52b788; background: #1f3c58; }
+  .item-card.card-veg  { border-left: 4px solid #ffb703; background: #264366; }
   .item-card.area-breed { border-left: 4px solid #9d4edd; }
   .item-card.area-def { border-left: 4px solid #fb8500; }
   .item-card.area-wall { border-left: 4px solid #48cae4; }
   .item-card.area-farm.selected,
+  .item-card.card-seed.selected,
+  .item-card.card-veg.selected,
   .item-card.area-breed.selected,
   .item-card.area-def.selected,
   .item-card.area-wall.selected { border-left-width: 5px; border-color: #ffd166; }
@@ -252,6 +256,13 @@
   .veg-thumb {
     width: 36px; height: 36px; border-radius: 6px; background: #14273d;
     border: 1px solid #48759e; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    position: relative;
+  }
+  .veg-thumb.seed-thumb { background: #122d27; border-color: #52b788; }
+  .veg-thumb.veg-thumb-box { background: #1c2f4a; border-color: #ffb703; }
+  .veg-thumb-kind {
+    position: absolute; bottom: -3px; right: -3px; font-size: 9px; line-height: 1;
+    background: #0f2030; border: 1px solid #4a78a8; border-radius: 4px; padding: 1px 2px;
   }
   .veg-thumb.mystery { color: var(--text-muted); font-weight: 900; font-size: 15px; }
   .card-title-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -267,7 +278,7 @@
   .sell-row button { flex: 1; padding: 4px 4px; font-size: 10.5px; white-space: nowrap; }
 
   .ship-box {
-    background: #152b44; border: 2px solid #52b788; border-radius: 8px; padding: 8px; margin-top: 12px;
+    background: #152b44; border: 2px solid #52b788; border-radius: 8px; padding: 8px; margin-bottom: 10px;
   }
   .ship-row {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
@@ -791,10 +802,10 @@
     if (debugTaps >= 10) { state.debugMode = true; saveState(); renderAll(); showToast('🛠 デバッグモード解放！交配タブにメニューを追加しました'); }
   }
   let uiState = {
-    activeTab: 'farm', farmTool: 'seed', selectedSeedIdx: 0,
+    activeTab: 'farm', farmTool: 'seed', farmView: 'seeds', selectedSeedIdx: 0,
     breedSlotA: null, breedSlotB: null,
     defSubTab: 'traps', selectedDefType: 'pit',
-    shopSubTab: 'seeds', contestSubTab: 'entry',
+    shopSubTab: 'seeds', shipTarget: 'veggies', contestSubTab: 'entry',
     selectedLeagueId: 'island', selectedContestVegIdx: 0,
     listFilter: 'all', listVegFilter: 'all', listSort: 'order', calView: 'week'
   };
@@ -1134,7 +1145,7 @@
     entries.forEach(e => {
       if (mode === 'dex' && !e.discovered) return;
       if (!counts[e.vegId]) counts[e.vegId] = { seed: 0, veg: 0, dex: 0 };
-      if (e.count !== undefined) counts[e.vegId].seed += e.count;
+      if (mode === 'seed' || (mode !== 'veg' && e.count !== undefined)) counts[e.vegId].seed += (e.count || 0);
       else if (mode === 'dex') counts[e.vegId].dex++;
       else counts[e.vegId].veg++;
     });
@@ -1144,17 +1155,19 @@
 
     return ids.map(id => {
       const c = counts[id];
-      let labelCount = mode === 'farm'
-        ? [c.seed > 0 ? `種${c.seed}` : '', c.veg > 0 ? `菜${c.veg}` : ''].filter(Boolean).join('/')
-        : (mode === 'seed' ? `${c.seed}粒` : (mode === 'veg' ? `${c.veg}個` : '発見済'));
+      const labelCount = mode === 'seed' ? `${c.seed}粒` : (mode === 'veg' ? `${c.veg}個` : '発見済');
       return `<option value="${id}" ${uiState.listVegFilter === id ? 'selected' : ''}>${VEGGIES[id].name} (${labelCount})</option>`;
     }).join('');
   }
 
   function renderFilterSortBar(entries = [], mode = 'seed') {
-    const filters = [['all','すべて'],['traits','特性あり'],['ripe','完熟のみ'],['good','良質向き'],['bad','悪質向き']];
+    const filters = mode === 'seed'
+      ? [['all','すべて'],['traits','特性あり'],['good','良質向き'],['bad','悪質向き']]
+      : [['all','すべて'],['traits','特性あり'],['ripe','完熟のみ'],['good','良質向き'],['bad','悪質向き']];
     const sorts = [['order','品種順'],['traits','特性数順'],['good','良質スコア順'],['bad','悪質スコア順']];
     const opts = buildVegSelectOptions(entries, mode);
+    if (mode === 'seed' && uiState.listFilter === 'ripe') uiState.listFilter = 'all';
+
     return `<div class="filter-sort-bar">
       <div class="chip-row">
         <span class="chip-label">品種:</span>
@@ -1292,9 +1305,9 @@
     const ripeCount = state.farm.filter(c => c && c.age >= c.maxDays).length;
     if (ripeCount > 0) return `ピポ♪ 畑で${ripeCount}個の野菜が完熟してるよ！タップで収穫して種を3倍に増やそう！`;
     return pick([
-      'ピピッ！出荷箱に入れた野菜や種は、夜が来る前ならいつでも手持ちに戻せるよ！',
+      'ピピッ！収穫した野菜や種の売却は「ショップ＞📦出荷箱」からできるよ！夜が来る前なら戻せるよ！',
       'ピポ！悪質野菜大会では5軸すべて「×(-1)」が高評価！巨大・超甘み・黄金は減点になるから気をつけてね！',
-      'ピピッ！両親とも同じ〇や×の軸は確定継承！さらに同じ特性を両方持つと必ず引き継ぐよ！',
+      'ピピッ！交配では同種15%・異種誕生30%でレア特性がつくよ！両親の同じ軸と共通特性は確定継承！',
       'ピポ♪ 大会で優勝すると「黄金の種」がもらえるよ！交配の親Bにセットすると👑黄金を確定付与できるよ！'
     ]);
   }
@@ -1322,7 +1335,7 @@
     if (isContestDay()) { showToast('大会遠征中は畑作業ができません'); return; }
     if (state.farm[cellIdx]) return;
     const lot = (typeof uiState.selectedSeedIdx === 'number') ? state.seeds[uiState.selectedSeedIdx] : null;
-    if (!lot) { showToast('植える種が選択されていません。下の種カードを選んでね！'); return; }
+    if (!lot) { showToast('植える種が選択されていません。下の「種」一覧から選んでね！'); return; }
     state.farm[cellIdx] = {
       vegId: lot.vegId, stats: { ...lot.stats }, traits: [...lot.traits],
       age: 0, maxDays: getGrowthDays(lot.vegId, lot.traits), mist: false, damaged: false
@@ -1338,7 +1351,7 @@
     if (!cell) return;
     const isRipe = cell.age >= cell.maxDays;
     if (!isRipe && !forceUnripe) return;
-    if (state.veggies.length >= getMaxStorageSlots()) { showToast('野菜保管庫がいっぱいです！出荷箱へ移して空けよう'); return; }
+    if (state.veggies.length >= getMaxStorageSlots()) { showToast('野菜保管庫がいっぱいです！ショップの出荷箱へ移して空けよう'); return; }
 
     const stats = { ...cell.stats };
     if (cell.damaged || !isRipe) { const k = pick(AXIS_META).key; stats[k] = clamp(stats[k] - 1, -1, 1); }
@@ -1471,13 +1484,13 @@
     if (lotA.locked || lotB.locked) return { mode: 'err', badge: 'bad', label: '🔒 ロック中', text: 'ロック中の種は交配素材にできません。', canRun: false };
     if (uiState.breedSlotA === uiState.breedSlotB && lotA.count < 2) return { mode: 'err', badge: 'bad', label: '粒数不足', text: '同じロットで同種交配するには2粒以上必要です。', canRun: false };
 
-    if (lotA.vegId === lotB.vegId) return { mode: 'pure', badge: 'good', label: '🧬 同種厳選（純血）', text: `品種は「${VEGGIES[lotA.vegId].name}」固定！確定枠以外の1軸が±1変化・レア特性4%(黄金0%)`, canRun: true };
+    if (lotA.vegId === lotB.vegId) return { mode: 'pure', badge: 'good', label: '🧬 同種厳選（純血）', text: `品種は「${VEGGIES[lotA.vegId].name}」固定！確定枠以外の1軸が±1変化・レア特性15%(黄金0%)`, canRun: true };
     const rec = findBreedRecipe(lotA.vegId, lotB.vegId);
     if (rec) {
       const known = state.discoveredVegs.includes(rec.res);
-      return { mode: 'recipe', badge: 'rare', label: '✨ 確定異種レシピ', text: `確定で「${known ? VEGGIES[rec.res].name : '？？？(新種)'}」が誕生（確定枠以外1軸±1・レア特性2%）`, canRun: true };
+      return { mode: 'recipe', badge: 'rare', label: '✨ 確定異種レシピ', text: `確定で「${known ? VEGGIES[rec.res].name : '？？？(新種)'}」が誕生（確定枠以外1軸±1・レア特性30%）`, canRun: true };
     }
-    return { mode: 'gacha', badge: 'def', label: '🎲 親or別種ガチャ', text: `未登録異種：65%親 / 35%別種（確定枠以外1軸±1・レア特性2%）`, canRun: true };
+    return { mode: 'gacha', badge: 'def', label: '🎲 親or別種ガチャ', text: `未登録異種：65%親 / 35%別種（確定枠以外1軸±1・レア特性:別種誕生30% / 親同種15%）`, canRun: true };
   }
 
   // 親が揃った瞬間に抽選。再描画やプレビューでは再抽選しない。
@@ -1519,60 +1532,62 @@
     const key = breedParentKey();
     let result = pendingBreed?.key === key ? pendingBreed : null;
     if (!result) {
-    const isSameSpecies = lotA.vegId === lotB.vegId;
-    let resVegId = lotA.vegId, modeTitle = '';
-    if (isSameSpecies) {
-      resVegId = lotA.vegId; modeTitle = '🧬 同種厳選（純血）';
-    } else {
-      const recipe = findBreedRecipe(lotA.vegId, lotB.vegId);
-      if (recipe) { resVegId = recipe.res; modeTitle = '✨ 確定異種レシピ'; }
-      else {
-        modeTitle = '🎲 親or別種ガチャ';
-        if (Math.random() < 0.65) resVegId = Math.random() < 0.5 ? lotA.vegId : lotB.vegId;
+      const isSameSpecies = lotA.vegId === lotB.vegId;
+      let resVegId = lotA.vegId, modeTitle = '';
+      if (isSameSpecies) {
+        resVegId = lotA.vegId; modeTitle = '🧬 同種厳選（純血）';
+      } else {
+        const recipe = findBreedRecipe(lotA.vegId, lotB.vegId);
+        if (recipe) { resVegId = recipe.res; modeTitle = '✨ 確定異種レシピ'; }
         else {
-          const maxTier = Math.max(VEGGIES[lotA.vegId].tier, VEGGIES[lotB.vegId].tier) + 1;
-          const others = Object.values(VEGGIES).filter(v => v.tier <= maxTier && v.id !== lotA.vegId && v.id !== lotB.vegId);
-          resVegId = others.length > 0 ? pick(others).id : (Math.random() < 0.5 ? lotA.vegId : lotB.vegId);
+          modeTitle = '🎲 親or別種ガチャ';
+          if (Math.random() < 0.65) resVegId = Math.random() < 0.5 ? lotA.vegId : lotB.vegId;
+          else {
+            const maxTier = Math.max(VEGGIES[lotA.vegId].tier, VEGGIES[lotB.vegId].tier) + 1;
+            const others = Object.values(VEGGIES).filter(v => v.tier <= maxTier && v.id !== lotA.vegId && v.id !== lotB.vegId);
+            resVegId = others.length > 0 ? pick(others).id : (Math.random() < 0.5 ? lotA.vegId : lotB.vegId);
+          }
         }
       }
-    }
 
-    const newStats = {}, mutableAxes = [];
-    AXIS_META.forEach(a => {
-      const va = lotA.stats[a.key], vb = lotB.stats[a.key];
-      if (va === 1 && vb === 1) newStats[a.key] = 1;
-      else if (va === -1 && vb === -1) newStats[a.key] = -1;
-      else {
-        const avg = (va + vb) / 2;
-        newStats[a.key] = Number.isInteger(avg) ? avg : (Math.random() < 0.5 ? Math.floor(avg) : Math.ceil(avg));
-        mutableAxes.push(a);
+      const newStats = {}, mutableAxes = [];
+      AXIS_META.forEach(a => {
+        const va = lotA.stats[a.key], vb = lotB.stats[a.key];
+        if (va === 1 && vb === 1) newStats[a.key] = 1;
+        else if (va === -1 && vb === -1) newStats[a.key] = -1;
+        else {
+          const avg = (va + vb) / 2;
+          newStats[a.key] = Number.isInteger(avg) ? avg : (Math.random() < 0.5 ? Math.floor(avg) : Math.ceil(avg));
+          mutableAxes.push(a);
+        }
+      });
+
+      let mutInfo = '全軸確定継承 (変化なし)';
+      if (mutableAxes.length > 0) {
+        const mutAxisObj = pick(mutableAxes), curVal = newStats[mutAxisObj.key];
+        let delta = Math.random() < 0.65 ? 1 : -1;
+        if (curVal >= 1) delta = -1; else if (curVal <= -1) delta = 1;
+        newStats[mutAxisObj.key] = clamp(curVal + delta, -1, 1);
+        mutInfo = `1軸変化: ${mutAxisObj.short} ${delta > 0 ? '↑' : '↓'}`;
       }
-    });
 
-    let mutInfo = '全軸確定継承 (変化なし)';
-    if (mutableAxes.length > 0) {
-      const mutAxisObj = pick(mutableAxes), curVal = newStats[mutAxisObj.key];
-      let delta = Math.random() < 0.65 ? 1 : -1;
-      if (curVal >= 1) delta = -1; else if (curVal <= -1) delta = 1;
-      newStats[mutAxisObj.key] = clamp(curVal + delta, -1, 1);
-      mutInfo = `1軸変化: ${mutAxisObj.short} ${delta > 0 ? '↑' : '↓'}`;
-    }
+      const commonTraits = lotA.traits.filter(t => lotB.traits.includes(t));
+      const singleTraits = [...new Set([...lotA.traits, ...lotB.traits])].filter(t => !commonTraits.includes(t));
+      const newTraits = [...commonTraits].slice(0, 3);
+      singleTraits.forEach(t => { if (newTraits.length < 3 && Math.random() < 0.30) newTraits.push(t); });
 
-    const commonTraits = lotA.traits.filter(t => lotB.traits.includes(t));
-    const singleTraits = [...new Set([...lotA.traits, ...lotB.traits])].filter(t => !commonTraits.includes(t));
-    const newTraits = [...commonTraits].slice(0, 3);
-    singleTraits.forEach(t => { if (newTraits.length < 3 && Math.random() < 0.30) newTraits.push(t); });
+      if (!isSameSpecies && newTraits.length < 3 && !newTraits.includes('golden') && Math.random() < 0.003) {
+        newTraits.push('golden');
+      }
+      // 同種交配は15%、親と異なる種が誕生する異種交配は30%、異種ガチャで親と同種になった場合は15%
+      const isDiffChild = (resVegId !== lotA.vegId && resVegId !== lotB.vegId);
+      const rareChance = isSameSpecies ? 0.15 : (isDiffChild ? 0.30 : 0.15);
+      if (newTraits.length < 3 && Math.random() < rareChance) {
+        const rt = pickWeightedTrait(newTraits);
+        if (rt) newTraits.push(rt);
+      }
 
-    if (!isSameSpecies && newTraits.length < 3 && !newTraits.includes('golden') && Math.random() < 0.003) {
-      newTraits.push('golden');
-    }
-    const rareChance = isSameSpecies ? 0.04 : 0.02;
-    if (newTraits.length < 3 && Math.random() < rareChance) {
-      const rt = pickWeightedTrait(newTraits);
-      if (rt) newTraits.push(rt);
-    }
-
-    result = pendingBreed = { key, resVegId, newStats, newTraits, mutInfo, modeTitle };
+      result = pendingBreed = { key, resVegId, newStats, newTraits, mutInfo, modeTitle };
     }
     if (prepareOnly) return;
     const { resVegId, newStats, newTraits, mutInfo, modeTitle } = result;
@@ -2052,7 +2067,7 @@
   }
 
   /* ==========================================================================
-     8. Canvas 2D フィールドレンダラー（白い手アニメーション・大型災害設備）
+     8. Canvas 2D フィールドレンダラー（昼：畑／防衛を分離拡大、夜：全体戦場）
      ========================================================================== */
   const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
   let animTime = 0;
@@ -2072,10 +2087,166 @@
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, W, H);
 
-    const isNight = state.phase === 'night', wObj = WEATHERS.find(w => w.id === state.weatherId), cols = state.gridSize;
+    const isNight = state.phase === 'night';
+    const wObj = WEATHERS.find(w => w.id === state.weatherId);
+    const cols = state.gridSize;
+
+    if (isNight) {
+      drawFullScene(W, H, cols, wObj, true);
+    } else if (uiState.activeTab === 'defense') {
+      drawDefenseFocusedScene(W, H, cols, wObj);
+    } else {
+      drawFarmFocusedScene(W, H, cols, wObj);
+    }
+
+    if (wObj.id === 'wind' || wObj.id === 'storm') {
+      ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 8; i++) {
+        const wx = ((animTime * 160 + i * 73) % (W + 40)) - 20, wy = (i * 57 + Math.sin(animTime * 3 + i) * 12) % H;
+        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + 24, wy + 5); ctx.stroke();
+      }
+    }
+    if ((wObj.id === 'thunder' || wObj.id === 'storm') && Math.sin(animTime * 7.3) > 0.96) {
+      ctx.fillStyle = 'rgba(255,255,220,0.28)'; ctx.fillRect(0, 0, W, H);
+    }
+  }
+
+  // 昼・畑タブ専用：畑グリッドを最大サイズで描画
+  function drawFarmFocusedScene(W, H, cols, wObj) {
+    ctx.fillStyle = (wObj.id === 'thunder' || wObj.id === 'storm') ? '#1a384e' : '#264d3b';
+    ctx.fillRect(0, 0, W, H);
+
+    const topSkyH = Math.max(32, Math.floor(H * 0.13));
+    ctx.fillStyle = (wObj.id === 'thunder' || wObj.id === 'storm') ? '#1d4e6b' : '#2e6f95';
+    ctx.fillRect(0, 0, W, topSkyH);
+    ctx.fillStyle = '#3a6b4c';
+    ctx.fillRect(0, topSkyH, W, H - topSkyH);
+
+    const topPad = topSkyH + 14;
+    const botPad = Math.max(12, Math.floor(H * 0.04));
+    const padL = Math.floor(W * 0.07);
+    const padR = Math.floor(W * 0.13);
+    const availW = W - padL - padR;
+    const availH = H - topPad - botPad;
+    const cellSize = Math.max(36, Math.floor(Math.min(availW / cols, availH / cols)));
+    const cellW = cellSize, farmRowH = cellSize;
+    const startX = padL + Math.floor((availW - cellW * cols) / 2);
+    const farmTop = topPad + Math.floor((availH - farmRowH * cols) / 2);
+
+    ctx.fillStyle = '#6c4327';
+    ctx.fillRect(startX - 8, farmTop - 6, cellW * cols + 16, farmRowH * cols + 12);
+
+    for (let r = 0; r < cols; r++) {
+      for (let c = 0; c < cols; c++) {
+        const idx = r * cols + c, x = startX + c * cellW, y = farmTop + r * farmRowH;
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#7f4f24' : '#72461f';
+        ctx.fillRect(x + 2, y + 2, cellW - 4, farmRowH - 4);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.strokeRect(x + 2, y + 2, cellW - 4, farmRowH - 4);
+        ctx.fillStyle = 'rgba(0,0,0,0.20)';
+        ctx.fillRect(x + 6, y + Math.floor(farmRowH * 0.66), cellW - 12, 4);
+        const crop = state.farm[idx];
+        if (crop) drawCropSprite(x, y, cellW, farmRowH, crop);
+      }
+    }
+
+    drawLargeWindNet(startX, farmTop - 13, cellW * cols, wObj);
+    drawLargeLightningRod(startX + cellW * cols + 16, farmTop + 8, farmRowH * cols - 16, wObj);
+    drawFarmEffects(startX, farmTop, cellW, farmRowH);
+
+    // エリアラベル（控えめな下部表示）
+    ctx.fillStyle = 'rgba(13, 30, 48, 0.72)';
+    ctx.fillRect(startX, farmTop + farmRowH * cols + 4, cellW * cols, 14);
+    ctx.fillStyle = '#95d5b2';
+    ctx.font = 'bold 9.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`🌱 畑エリア (${cols}×${cols}) ｜ タップで種まき・収穫`, startX + (cellW * cols) / 2, farmTop + farmRowH * cols + 14);
+
+    canvas._geom = { mode: 'farm', startX, cellW, farmTop, farmRowH, cols };
+  }
+
+  // 昼・防衛タブ専用：防衛レーン（2行×列）と災害設備を大きく描画
+  function drawDefenseFocusedScene(W, H, cols, wObj) {
+    const seaH = Math.floor(H * 0.22);
+    const beachH = Math.floor(H * 0.11);
+    const botH = Math.max(48, Math.floor(H * 0.19));
+
+    ctx.fillStyle = (wObj.id === 'thunder' || wObj.id === 'storm') ? '#1d4e6b' : '#0077b6';
+    ctx.fillRect(0, 0, W, seaH);
+    const waveOffset = Math.floor(animTime * 14) % 24;
+    ctx.fillStyle = '#48cae4';
+    for (let y = 12; y < seaH - 6; y += 14) for (let x = -24 + ((y * 3 + waveOffset) % 24); x < W; x += 28) ctx.fillRect(x, y, 12, 3);
+
+    const tideShift = Math.round(Math.sin(animTime * 2.4) * 3);
+    ctx.fillStyle = '#f4d58d';
+    ctx.fillRect(0, seaH + tideShift, W, H - seaH - tideShift);
+    ctx.fillStyle = '#caf0f8';
+    ctx.fillRect(0, seaH + tideShift, W, 3);
+
+    const padL = Math.floor(W * 0.10), padR = Math.floor(W * 0.13);
+    const availW = W - padL - padR;
+    const availH = H - seaH - beachH - botH - 12;
+    const cellW = Math.floor(availW / cols);
+    const defRowH = Math.max(44, Math.floor(Math.min(availH / 2, cellW * 0.98)));
+    const startX = padL + Math.floor((availW - cellW * cols) / 2);
+    const defTop = seaH + beachH + Math.floor((availH - defRowH * 2) / 2);
+
+    // 防波堤（海と防衛レーンの境界）
+    drawLargeSeawall(startX, seaH + beachH - 14, cellW * cols, wObj);
+
+    // 防衛レーン 2行×cols列
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = startX + c * cellW, y = defTop + r * defRowH;
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#e9c46a' : '#ddb860';
+        ctx.fillRect(x + 2, y + 2, cellW - 4, defRowH - 4);
+        ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 2, y + 2, cellW - 4, defRowH - 4);
+        const defItem = state.defense[r * cols + c];
+        if (defItem) drawDefenseItem(x, y, cellW, defRowH, defItem);
+      }
+      // 行インジケータ
+      ctx.fillStyle = 'rgba(13, 30, 48, 0.72)';
+      ctx.fillRect(startX - 24, defTop + r * defRowH + Math.floor(defRowH / 2) - 8, 20, 16);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(r === 0 ? '前' : '奥', startX - 14, defTop + r * defRowH + Math.floor(defRowH / 2) + 3);
+    }
+
+    // レーン下の畑境界と防風ネット・避雷針
+    const borderTop = defTop + defRowH * 2 + 12;
+    ctx.fillStyle = '#6c4327';
+    ctx.fillRect(startX - 6, borderTop, cellW * cols + 12, H - borderTop);
+    ctx.fillStyle = '#7f4f24';
+    ctx.fillRect(startX, borderTop + 4, cellW * cols, Math.max(12, H - borderTop - 8));
+
+    drawLargeWindNet(startX, borderTop - 6, cellW * cols, wObj);
+    drawLargeLightningRod(startX + cellW * cols + 15, defTop + 10, defRowH * 2 - 10, wObj);
+
+    ctx.fillStyle = '#ffe8a3';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('▼ ここから畑エリア（防衛突破で侵入） ▼', startX + (cellW * cols) / 2, Math.min(H - 6, borderTop + 22));
+
+    // レーダーLv3の敵接近矢印
+    if (!isGracePeriod() && state.upgrades.radarLv >= 3 && state.nextWave) {
+      ctx.fillStyle = 'rgba(255, 89, 94, 0.92)';
+      state.nextWave.forEach(wItem => {
+        const cx = startX + wItem.lane * cellW + cellW / 2, ay = seaH - 14 + Math.round(Math.sin(animTime * 5) * 3);
+        ctx.beginPath(); ctx.moveTo(cx, ay + 12); ctx.lineTo(cx - 7, ay); ctx.lineTo(cx + 7, ay); ctx.closePath(); ctx.fill();
+      });
+    }
+
+    canvas._geom = { mode: 'defense', startX, cellW, defTop, defRowH, cols };
+  }
+
+  // 夜フェーズ専用：海〜砂浜〜防衛レーン〜畑までの全体戦場
+  function drawFullScene(W, H, cols, wObj, isNight) {
     const seaH = Math.floor(H * 0.18), beachH = Math.floor(H * 0.09), defH = Math.floor(H * 0.25), farmH = H - seaH - beachH - defH - 12;
 
-    ctx.fillStyle = isNight ? '#0a2342' : (wObj.id === 'thunder' || wObj.id === 'storm' ? '#1d4e6b' : '#0077b6');
+    ctx.fillStyle = isNight ? '#0a2342' : '#0077b6';
     ctx.fillRect(0, 0, W, seaH);
     const waveOffset = Math.floor(animTime * 14) % 24;
     ctx.fillStyle = isNight ? '#1d4e89' : '#48cae4';
@@ -2119,14 +2290,6 @@
     drawLargeLightningRod(startX + cellW * cols + 12, farmTop + 8, farmRowH * cols - 12, wObj);
     drawFarmEffects(startX, farmTop, cellW, farmRowH);
 
-    if (!isNight && !isGracePeriod() && state.upgrades.radarLv >= 3 && state.nextWave) {
-      ctx.fillStyle = 'rgba(255, 89, 94, 0.88)';
-      state.nextWave.forEach(wItem => {
-        const cx = startX + wItem.lane * cellW + cellW / 2, ay = seaH - 12 + Math.round(Math.sin(animTime * 5) * 3);
-        ctx.beginPath(); ctx.moveTo(cx, ay + 10); ctx.lineTo(cx - 6, ay); ctx.lineTo(cx + 6, ay); ctx.closePath(); ctx.fill();
-      });
-    }
-
     if (nightSim) {
       for (const e of nightSim.enemies) {
         if (e.state === 'done') continue;
@@ -2143,18 +2306,7 @@
       }
     }
 
-    if (wObj.id === 'wind' || wObj.id === 'storm') {
-      ctx.strokeStyle = 'rgba(255,255,255,0.32)'; ctx.lineWidth = 1.5;
-      for (let i = 0; i < 8; i++) {
-        const wx = ((animTime * 160 + i * 73) % (W + 40)) - 20, wy = (i * 57 + Math.sin(animTime * 3 + i) * 12) % H;
-        ctx.beginPath(); ctx.moveTo(wx, wy); ctx.lineTo(wx + 24, wy + 5); ctx.stroke();
-      }
-    }
-    if ((wObj.id === 'thunder' || wObj.id === 'storm') && Math.sin(animTime * 7.3) > 0.96) {
-      ctx.fillStyle = 'rgba(255,255,220,0.28)'; ctx.fillRect(0, 0, W, H);
-    }
-
-    canvas._geom = { startX, cellW, defTop, defRowH, farmTop, farmRowH, cols };
+    canvas._geom = { mode: 'full', startX, cellW, defTop, defRowH, farmTop, farmRowH, cols };
   }
 
   function drawEquipDurBarAndWarn(x, y, w, dur, maxDur) {
@@ -2360,35 +2512,35 @@
       const broken = item.dur <= 0;
       ctx.save(); if (broken) ctx.globalAlpha = 0.45;
       const art = TRAP_ARTS[item.trapId] || TRAP_ARTS.pit;
-      drawPixelArtToCanvas(ctx, art, art.pal, cx, cy - 2, Math.min(w, h) * 0.68);
+      drawPixelArtToCanvas(ctx, art, art.pal, cx, cy - 3, Math.min(w, h) * 0.66);
       ctx.restore();
-      const maxD = TRAPS[item.trapId].maxDur, bw = Math.floor(w * 0.7), bx = Math.floor(x + (w - bw) / 2), by = y + h - 6;
-      ctx.fillStyle = '#111'; ctx.fillRect(bx, by, bw, 4);
-      ctx.fillStyle = broken ? '#e63946' : '#52b788'; ctx.fillRect(bx, by, Math.floor(bw * (item.dur / maxD)), 4);
+      const maxD = TRAPS[item.trapId].maxDur, bw = Math.floor(w * 0.72), bx = Math.floor(x + (w - bw) / 2), by = y + h - 7;
+      ctx.fillStyle = '#111'; ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = broken ? '#e63946' : '#52b788'; ctx.fillRect(bx, by, Math.floor(bw * (item.dur / maxD)), 5);
     } else if (item.kind === 'veg') {
       const art = PIXEL_ARTS[item.veg.vegId] || PIXEL_ARTS.kabu;
-      drawPixelArtToCanvas(ctx, art, resolvePaletteWithTraits(art.pal, item.veg.traits), cx, cy - 3, Math.min(w, h) * 0.66, item.veg.traits);
-      ctx.fillStyle = '#ffd166'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('エサ', cx, y + h - 2);
+      drawPixelArtToCanvas(ctx, art, resolvePaletteWithTraits(art.pal, item.veg.traits), cx, cy - 4, Math.min(w, h) * 0.64, item.veg.traits);
+      ctx.fillStyle = '#ffd166'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('エサ', cx, y + h - 3);
     }
   }
 
   function drawCropSprite(x, y, w, h, crop) {
-    const cx = Math.floor(x + w / 2), cy = Math.floor(y + h / 2), size = Math.max(16, Math.floor(Math.min(w, h) * 0.66)), ratio = crop.age / crop.maxDays;
+    const cx = Math.floor(x + w / 2), cy = Math.floor(y + h / 2), size = Math.max(18, Math.floor(Math.min(w, h) * 0.64)), ratio = crop.age / crop.maxDays;
     if (crop.age === 0) {
-      ctx.fillStyle = '#f4d58d'; ctx.fillRect(cx - 4, cy + 2, 3, 3); ctx.fillRect(cx + 2, cy, 3, 3);
+      ctx.fillStyle = '#f4d58d'; ctx.fillRect(cx - 5, cy + 2, 4, 4); ctx.fillRect(cx + 2, cy, 4, 4);
     } else if (ratio < 1) {
-      ctx.fillStyle = '#52b788'; const stem = ratio > 0.5 ? 10 : 6; ctx.fillRect(cx - 2, cy - stem + 6, 4, stem);
-      ctx.fillStyle = '#95d5b2'; ctx.fillRect(cx - 8, cy - stem + 4, 6, 4); ctx.fillRect(cx + 2, cy - stem + 2, 6, 4);
+      ctx.fillStyle = '#52b788'; const stem = ratio > 0.5 ? 12 : 7; ctx.fillRect(cx - 2, cy - stem + 6, 4, stem);
+      ctx.fillStyle = '#95d5b2'; ctx.fillRect(cx - 9, cy - stem + 4, 7, 4); ctx.fillRect(cx + 2, cy - stem + 2, 7, 4);
     } else {
       if (Math.floor(animTime * 4) % 2 === 0) { ctx.fillStyle = 'rgba(255, 209, 102, 0.28)'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8); }
       const art = PIXEL_ARTS[crop.vegId] || PIXEL_ARTS.kabu;
       drawPixelArtToCanvas(ctx, art, resolvePaletteWithTraits(art.pal, crop.traits), cx, cy - 2, size, crop.traits);
     }
-    if (crop.mist) { ctx.fillStyle = '#90e0ef'; ctx.fillRect(x + 4, y + 4, 7, 7); }
-    if (crop.damaged) { ctx.fillStyle = '#e63946'; ctx.fillRect(x + w - 11, y + 4, 7, 7); }
-    ctx.font = 'bold 9px monospace'; ctx.textAlign = 'center';
+    if (crop.mist) { ctx.fillStyle = '#90e0ef'; ctx.fillRect(x + 4, y + 4, 8, 8); }
+    if (crop.damaged) { ctx.fillStyle = '#e63946'; ctx.fillRect(x + w - 12, y + 4, 8, 8); }
+    ctx.font = 'bold 10px monospace'; ctx.textAlign = 'center';
     ctx.fillStyle = ratio >= 1 ? '#ffd166' : '#f1faee';
-    ctx.fillText(ratio >= 1 ? '★完熟' : `${crop.age}/${crop.maxDays}`, cx, y + h - 3);
+    ctx.fillText(ratio >= 1 ? '★完熟' : `${crop.age}/${crop.maxDays}`, cx, y + h - 4);
   }
 
   function drawEnemySprite(cx, cy, s, e) {
@@ -2485,7 +2637,10 @@
     else if (isContestDay() && !state.contestDoneToday) { nextBtn.disabled = false; nextBtn.textContent = '🏆 大会会場へ！'; hint.textContent = '今日は大会日！本土の大会へ出場しよう'; }
     else {
       nextBtn.disabled = false; nextBtn.textContent = '🌙 次の日へ';
-      hint.textContent = uiState.activeTab === 'farm' ? '畑をタップで植える/収穫（出荷箱は翌朝精算）' : (uiState.activeTab === 'defense' ? '防衛マスをタップで設置・修理・撤去' : '準備ができたら夜を迎えよう');
+      if (uiState.activeTab === 'farm') hint.textContent = '畑をタップで種まき・収穫（出荷・売却はショップ＞📦出荷箱へ）';
+      else if (uiState.activeTab === 'defense') hint.textContent = '防衛マスをタップで罠やオトリを設置・修理・撤去';
+      else if (uiState.activeTab === 'shop') hint.textContent = '種・設備の購入や、📦出荷箱での売却ができます';
+      else hint.textContent = '準備ができたら夜を迎えよう';
     }
     document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.tab === uiState.activeTab));
   }
@@ -2505,10 +2660,13 @@
     const traitsHtml = (entry.traits || []).map(t => `<span class="badge ${TRAITS[t].badge}">${TRAITS[t].name}</span>`).join(' ');
     const lockBtn = options.lockAttr ? `<button class="lock-btn ${entry.locked ? 'locked' : ''}" ${options.lockAttr} title="ロック切替">${entry.locked ? '🔒' : '🔓'}</button>` : '';
     const selBadge = options.selected ? `<span class="badge sel-badge">✓ 選択中</span>` : '';
+    const cardCls = ['item-card', options.cardClass || '', options.selected ? 'selected' : '', options.disabled ? 'disabled' : ''].filter(Boolean).join(' ');
+    const thumbCls = ['veg-thumb', options.thumbClass || ''].filter(Boolean).join(' ');
+    const thumbBadge = options.thumbKind ? `<span class="veg-thumb-kind">${options.thumbKind}</span>` : '';
     return `
-      <div class="item-card ${options.selected ? 'selected' : ''} ${options.disabled ? 'disabled' : ''}" ${options.dataAttr || ''}>
+      <div class="${cardCls}" ${options.dataAttr || ''}>
         <div class="card-top-row">
-          <div class="veg-thumb">${getVegSvg(entry.vegId, entry.traits, 34)}</div>
+          <div class="${thumbCls}">${getVegSvg(entry.vegId, entry.traits, 34)}${thumbBadge}</div>
           <div class="card-title-col">
             <div class="card-head">
               <span>${options.prefix || ''}${v.name}</span>
@@ -2552,124 +2710,76 @@
       return;
     }
 
-    const filterBarHtml = renderFilterSortBar([...state.seeds, ...state.veggies], 'farm');
+    const totalSeedCount = state.seeds.reduce((a, b) => a + b.count, 0);
     let html = `
+      <div class="sub-tabs">
+        <button class="sub-tab-btn ${uiState.farmView==='seeds'?'active':''}" data-fv="seeds">🌱 種を植える (${totalSeedCount}粒)</button>
+        <button class="sub-tab-btn ${uiState.farmView==='veggies'?'active':''}" data-fv="veggies">🧺 収穫野菜 (${state.veggies.length}/${getMaxStorageSlots()})</button>
+      </div>
       <div class="sub-tabs">
         <button class="sub-tab-btn ${uiState.farmTool==='seed'?'active':''}" data-ft="seed">🌱 種まき / 収穫</button>
         <button class="sub-tab-btn ${uiState.farmTool==='mist'?'active':''}" data-ft="mist">❄ 保鮮ミスト (${state.items.mist})</button>
         <button class="sub-tab-btn" id="inlineStatToggle">${state.settings.statDisplayMode==='radar'?'📊 記号に切替':'🕸 レーダーに切替'}</button>
-      </div>
-      ${filterBarHtml}
-      <div class="section-title">
-        <span>手持ちの種 (${state.seeds.reduce((a,b)=>a+b.count,0)}粒)</span>
-        <span style="font-size:11px;color:var(--text-sub);">完熟で野菜+1＆種+3</span>
       </div>`;
 
-    const seedEntries = applyFilterAndSort(state.seeds.map((s, idx) => ({ ...s, idx })), 'seed');
-    if (state.seeds.length === 0) html += `<div class="row-box">種がありません！ショップで買うか収穫しよう。</div>`;
-    else if (seedEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する種がありません。</div>`;
-    else {
-      html += `<div class="card-grid">`;
-      seedEntries.forEach(lot => {
-        const unitP = calcSeedSellPrice(lot);
-        const sellHtml = lot.locked
-          ? `<button class="btn-secondary" disabled style="margin-top:auto;padding:3px 5px;font-size:10.5px;">🔒 ロック中 (出荷不可)</button>`
-          : `<div class="sell-row">
-              <button class="btn-green" data-sell-seed1="${lot.idx}">📦 1粒(${unitP}G)</button>
-              ${lot.count >= 2 ? `<button class="btn-secondary" data-sell-seedall="${lot.idx}" style="border-color:#95d5b2;">全粒(${unitP * lot.count}G)</button>` : ''}
-            </div>`;
-        html += renderVegCardHtml(lot, {
-          selected: uiState.selectedSeedIdx === lot.idx,
-          dataAttr: `data-seed-idx="${lot.idx}"`, lockAttr: `data-lock-seed="${lot.idx}"`,
-          rightBadge: `<span class="badge gold">×${lot.count}</span>`,
-          footerHtml: `<div style="font-size:10px;color:var(--text-muted);">成長:${getGrowthDays(lot.vegId, lot.traits)}日 ｜ 売値:${unitP}G/粒</div>${sellHtml}`
-        });
-      });
-      html += `</div>`;
-    }
-
-    const unlockableCount = state.veggies.filter(v => !v.locked).length;
-    html += `<div class="section-title" style="margin-top:12px;">
-      <span>収穫済み野菜 (${state.veggies.length}/${getMaxStorageSlots()})</span>
-      ${unlockableCount > 0 ? `<button class="btn-secondary" id="btnSellAllVeg" style="padding:2px 8px;font-size:11px;">🔒以外すべて出荷箱へ (${unlockableCount})</button>` : ''}
-    </div>`;
-
-    const vegEntries = applyFilterAndSort(state.veggies.map((v, idx) => ({ ...v, idx })), 'veg');
-    if (state.veggies.length === 0) html += `<div class="row-box" style="font-size:12px;color:var(--text-sub);">収穫した野菜は出荷箱・大会・防衛オトリに使えます（🔒ロックで保護）。</div>`;
-    else if (vegEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する野菜がありません。</div>`;
-    else {
-      html += `<div class="card-grid">`;
-      vegEntries.forEach(veg => {
-        const price = calcVegSellPrice(veg);
-        html += renderVegCardHtml(veg, {
-          lockAttr: `data-lock-veg="${veg.idx}"`,
-          rightBadge: `<span class="badge ${veg.ripe?'good':'bad'}">${veg.ripe?'完熟':'未熟'}</span>`,
-          footerHtml: veg.locked
-            ? `<button class="btn-secondary" disabled style="margin-top:auto;padding:4px 6px;font-size:11px;">🔒 ロック中 (出荷不可)</button>`
-            : `<button class="btn-green" data-sell-veg="${veg.idx}" style="margin-top:auto;padding:4px 6px;font-size:11px;">📦 出荷箱へ (${price}G)</button>`
-        });
-      });
-      html += `</div>`;
-    }
-
-    const boxTotal = state.shippingBox.reduce((s, x) => s + x.price, 0);
-    html += `<div class="ship-box">
-      <div class="flex-between">
-        <strong style="color:#95d5b2;">📦 本日の出荷箱 (${state.shippingBox.length}件 / 翌朝精算: <span style="color:#ffd166;">+${boxTotal.toLocaleString()}G</span>)</strong>
-        ${state.shippingBox.length > 0 ? `<button class="btn-secondary" id="btnEmptyShipBox" style="padding:2px 8px;font-size:11px;">🗑 空にする</button>` : ''}
+    if (uiState.farmView === 'seeds') {
+      html += renderFilterSortBar(state.seeds, 'seed');
+      html += `<div class="section-title">
+        <span>🌱 手持ちの種（タップで選択→上の畑へ植える）</span>
+        <span style="font-size:11px;color:var(--text-sub);">完熟収穫で種+3</span>
       </div>`;
-    if (state.shippingBox.length === 0) {
-      html += `<div style="font-size:11px;color:var(--text-sub);margin-top:4px;">出荷箱に入れた野菜や種は翌日朝に精算されます（当日中は戻せます）。</div>`;
+      const seedEntries = applyFilterAndSort(state.seeds.map((s, idx) => ({ ...s, idx })), 'seed');
+      if (state.seeds.length === 0) html += `<div class="row-box">種がありません！ショップで買うか収穫しよう。</div>`;
+      else if (seedEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する種がありません。</div>`;
+      else {
+        html += `<div class="card-grid">`;
+        seedEntries.forEach(lot => {
+          const unitP = calcSeedSellPrice(lot);
+          html += renderVegCardHtml(lot, {
+            cardClass: 'card-seed', thumbClass: 'seed-thumb', thumbKind: '🌱',
+            selected: uiState.selectedSeedIdx === lot.idx,
+            dataAttr: `data-seed-idx="${lot.idx}"`, lockAttr: `data-lock-seed="${lot.idx}"`,
+            rightBadge: `<span class="badge good">種 ×${lot.count}</span>`,
+            footerHtml: `<div style="font-size:10px;color:var(--text-muted);">成長:${getGrowthDays(lot.vegId, lot.traits)}日 ｜ 売値目安:${unitP}G/粒</div>`
+          });
+        });
+        html += `</div>`;
+      }
     } else {
-      state.shippingBox.forEach((b, bi) => {
-        const name = VEGGIES[b.vegId].name;
-        const label = b.kind === 'seed' ? `${name}の種 ×${b.count}` : `${name} (${b.ripe?'完熟':'未熟'})`;
-        html += `<div class="ship-row">
-          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span class="veg-thumb" style="width:26px;height:26px;">${getVegSvg(b.vegId, b.traits, 22)}</span>
-            <span style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-            <span style="font-size:11px;color:#ffd166;font-weight:700;">+${b.price}G</span>
-            <button class="btn-secondary" data-ret-box="${bi}" style="padding:2px 7px;font-size:10.5px;">↩ 戻す</button>
-          </div>
-        </div>`;
-      });
+      html += renderFilterSortBar(state.veggies, 'veg');
+      html += `<div class="section-title">
+        <span>🧺 収穫済み野菜（確認・🔒ロック保護）</span>
+        <button class="btn-secondary" id="btnGoShipShortcut" style="padding:2px 8px;font-size:11px;">📦 ショップの出荷箱へ</button>
+      </div>
+      <div style="font-size:11px;color:var(--text-sub);margin-bottom:8px;">収穫した野菜は「ショップ＞📦出荷箱」で売却、「防衛・罠＞オトリ」で配置、「大会」で出品できます。</div>`;
+
+      const vegEntries = applyFilterAndSort(state.veggies.map((v, idx) => ({ ...v, idx })), 'veg');
+      if (state.veggies.length === 0) html += `<div class="row-box" style="font-size:12px;color:var(--text-sub);">収穫済み野菜はまだありません。</div>`;
+      else if (vegEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する野菜がありません。</div>`;
+      else {
+        html += `<div class="card-grid">`;
+        vegEntries.forEach(veg => {
+          const price = calcVegSellPrice(veg);
+          const scGood = calcContestScore(veg, 'good'), scBad = calcContestScore(veg, 'bad');
+          html += renderVegCardHtml(veg, {
+            cardClass: 'card-veg', thumbClass: 'veg-thumb-box', thumbKind: '🧺',
+            lockAttr: `data-lock-veg="${veg.idx}"`,
+            rightBadge: `<span class="badge ${veg.ripe?'gold':'bad'}">野菜・${veg.ripe?'完熟':'未熟'}</span>`,
+            footerHtml: `<div style="font-size:10px;color:var(--text-muted);">売値目安:${price}G ｜ 良${scGood} / 悪${scBad}</div>`
+          });
+        });
+        html += `</div>`;
+      }
     }
-    html += `</div>`;
 
     el.innerHTML = html;
     bindFilterSortEvents(el); bindRadarZoomEvents(el); bindLockButtons(el);
     el.querySelector('#inlineStatToggle').onclick = toggleStatDisplayMode;
+    el.querySelectorAll('[data-fv]').forEach(b => b.onclick = () => { Sound.playClick(); uiState.farmView = b.dataset.fv; renderAll(); });
     el.querySelectorAll('[data-ft]').forEach(b => b.onclick = () => { Sound.playClick(); uiState.farmTool = b.dataset.ft; renderAll(); });
     el.querySelectorAll('[data-seed-idx]').forEach(c => c.onclick = () => { Sound.playClick(); uiState.selectedSeedIdx = parseInt(c.dataset.seedIdx, 10); uiState.farmTool = 'seed'; renderAll(); });
-
-    el.querySelectorAll('[data-sell-seed1]').forEach(b => b.addEventListener('click', (e) => {
-      e.stopPropagation(); shipSeedToBox(parseInt(b.dataset.sellSeed1, 10), 1);
-    }));
-    el.querySelectorAll('[data-sell-seedall]').forEach(b => b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const idx = parseInt(b.dataset.sellSeedall, 10);
-      if (state.seeds[idx]) shipSeedToBox(idx, state.seeds[idx].count);
-    }));
-    el.querySelectorAll('[data-sell-veg]').forEach(b => b.onclick = () => shipVegToBox(parseInt(b.dataset.sellVeg, 10)));
-    const sellAllBtn = el.querySelector('#btnSellAllVeg');
-    if (sellAllBtn) sellAllBtn.onclick = () => {
-      let count = 0;
-      for (let i = state.veggies.length - 1; i >= 0; i--) {
-        if (!state.veggies[i].locked) {
-          const veg = state.veggies[i];
-          state.shippingBox.push({ kind: 'veg', vegId: veg.vegId, stats: { ...veg.stats }, traits: [...veg.traits], ripe: !!veg.ripe, count: 1, price: calcVegSellPrice(veg) });
-          state.veggies.splice(i, 1);
-          count++;
-        }
-      }
-      uiState.selectedContestVegIdx = 0;
-      Sound.playClick(); showToast(`📦 ロック以外の${count}個を出荷箱へ入れました`); saveState(); renderAll();
-    };
-    el.querySelectorAll('[data-ret-box]').forEach(b => b.onclick = () => returnFromShippingBox(parseInt(b.dataset.retBox, 10)));
-    const emptyBtn = el.querySelector('#btnEmptyShipBox');
-    if (emptyBtn) emptyBtn.onclick = emptyShippingBox;
+    const goShipBtn = el.querySelector('#btnGoShipShortcut');
+    if (goShipBtn) goShipBtn.onclick = () => { Sound.playClick(); uiState.activeTab = 'shop'; uiState.shopSubTab = 'ship'; renderAll(); };
   }
 
   function renderBreedSlotHtml(slotVal, slotLabel, elemId) {
@@ -2687,7 +2797,7 @@
     return `<div class="breed-slot-card selected" id="${elemId}">
       <div style="display:flex;justify-content:space-between;width:100%;align-items:center;"><span class="badge gold">${slotLabel}</span><span class="badge sel-badge">✓ 選択中</span></div>
       <div class="card-top-row" style="width:100%;">
-        <div class="veg-thumb">${getVegSvg(lot.vegId, lot.traits, 34)}</div>
+        <div class="veg-thumb seed-thumb">${getVegSvg(lot.vegId, lot.traits, 34)}<span class="veg-thumb-kind">🌱</span></div>
         <div class="card-title-col">
           <div class="card-head"><span>${v.name}</span></div>
           <div>${lot.traits.map(t => `<span class="badge ${TRAITS[t].badge}">${TRAITS[t].name}</span>`).join(' ') || '<span style="font-size:10px;color:var(--text-muted);">特性なし</span>'}</div>
@@ -2774,10 +2884,11 @@
       seedEntries.forEach(lot => {
         const mark = (uiState.breedSlotA === lot.idx ? 'A ' : '') + (uiState.breedSlotB === lot.idx ? 'B' : '');
         html += renderVegCardHtml(lot, {
+          cardClass: 'card-seed', thumbClass: 'seed-thumb', thumbKind: '🌱',
           selected: !!mark, disabled: lot.locked,
           prefix: mark ? `[${mark.trim()}] ` : '',
           dataAttr: `data-bseed="${lot.idx}"`, lockAttr: `data-lock-seed="${lot.idx}"`,
-          rightBadge: `<span class="badge gold">×${lot.count}</span>`
+          rightBadge: `<span class="badge good">種 ×${lot.count}</span>`
         });
       });
       html += `</div>`;
@@ -2871,9 +2982,10 @@
         vegEntries.forEach(v => {
           const key = `veg:${v.idx}`;
           html += renderVegCardHtml(v, {
+            cardClass: 'card-veg', thumbClass: 'veg-thumb-box', thumbKind: '🧺',
             selected: uiState.selectedDefType === key, disabled: v.locked,
             dataAttr: `data-selveg="${key}"`, lockAttr: `data-lock-veg="${v.idx}"`,
-            rightBadge: `<span class="badge ${v.ripe?'good':'bad'}">${v.ripe?'完熟':'未熟'}</span>`
+            rightBadge: `<span class="badge ${v.ripe?'gold':'bad'}">野菜・${v.ripe?'完熟':'未熟'}</span>`
           });
         });
         html += `</div>`;
@@ -2958,6 +3070,7 @@
         <button class="sub-tab-btn ${uiState.shopSubTab==='seeds'?'active':''}" data-st="seeds">🌱 種 (限定6種)</button>
         <button class="sub-tab-btn ${uiState.shopSubTab==='items'?'active':''}" data-st="items">🛒 罠・道具・設備</button>
         <button class="sub-tab-btn ${uiState.shopSubTab==='upgrades'?'active':''}" data-st="upgrades">🚀 快適化・拡張</button>
+        <button class="sub-tab-btn ${uiState.shopSubTab==='ship'?'active':''}" data-st="ship">📦 出荷箱 (${state.shippingBox.length})</button>
       </div>`;
 
     if (uiState.shopSubTab === 'seeds') {
@@ -2967,11 +3080,11 @@
         const achName = v.shop === 'init' ? '' : ACHIEVEMENTS.find(a => a.id === v.shop)?.name;
         const owned = state.seeds.filter(s => s.vegId === v.id).reduce((a, b) => a + b.count, 0);
         html += `
-          <div class="item-card area-farm ${!unlocked ? 'disabled' : ''}">
+          <div class="item-card card-seed ${!unlocked ? 'disabled' : ''}">
             <div class="card-top-row">
-              <div class="veg-thumb">${unlocked ? getVegSvg(v.id, [], 34) : '?'}</div>
+              <div class="veg-thumb seed-thumb">${unlocked ? getVegSvg(v.id, [], 34) : '?'}<span class="veg-thumb-kind">🌱</span></div>
               <div class="card-title-col">
-                <div class="card-head"><span>${v.name}</span><span class="badge good">畑エリア</span></div>
+                <div class="card-head"><span>${v.name}</span><span class="badge good">種販売</span></div>
                 <div style="font-size:10px;color:#ffd166;">価格:${v.shopPrice}G ｜ 所持:${owned}粒</div>
               </div>
             </div>
@@ -3026,7 +3139,7 @@
           </div>`;
       });
       html += `</div>`;
-    } else {
+    } else if (uiState.shopSubTab === 'upgrades') {
       const upgrades = [
         { id: 'radar1', name: '潮騒レーダー Lv1', price: 150, done: state.upgrades.radarLv >= 1, req: true, reqTxt: '', desc: 'その夜に来るお邪魔生物の種族が分かる。', buy: () => { state.upgrades.radarLv = 1; } },
         { id: 'radar2', name: '潮騒レーダー Lv2', price: 400, done: state.upgrades.radarLv >= 2, req: state.upgrades.radarLv >= 1 && state.day >= 5, reqTxt: 'Lv1＆Day5以上', desc: '来る生物のレベルと数も表示される。', buy: () => { state.upgrades.radarLv = 2; } },
@@ -3059,6 +3172,129 @@
         state.gold -= u.price; u.buy(); Sound.playFanfare(); showToast(`✨ ${u.name} を導入しました！`); saveState(); renderAll();
       });
       el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { Sound.playClick(); uiState.shopSubTab = b.dataset.st; renderAll(); });
+      return;
+    } else {
+      // 出荷箱タブ（野菜の出荷・種の出荷を分離）
+      const boxTotal = state.shippingBox.reduce((s, x) => s + x.price, 0);
+      html += `<div class="ship-box">
+        <div class="flex-between">
+          <strong style="color:#95d5b2;">📦 本日の出荷箱 (${state.shippingBox.length}件 / 翌朝精算: <span style="color:#ffd166;">+${boxTotal.toLocaleString()}G</span>)</strong>
+          ${state.shippingBox.length > 0 ? `<button class="btn-secondary" id="btnEmptyShipBox" style="padding:2px 8px;font-size:11px;">🗑 空にする</button>` : ''}
+        </div>`;
+      if (state.shippingBox.length === 0) {
+        html += `<div style="font-size:11px;color:var(--text-sub);margin-top:4px;">出荷箱に入れた野菜や種は翌日朝に精算されます（夜が来る前なら戻せます）。</div>`;
+      } else {
+        state.shippingBox.forEach((b, bi) => {
+          const name = VEGGIES[b.vegId].name;
+          const isSeed = b.kind === 'seed';
+          const label = isSeed ? `${name}の種 ×${b.count}` : `${name} (${b.ripe?'完熟':'未熟'})`;
+          html += `<div class="ship-row">
+            <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+              <span class="veg-thumb ${isSeed?'seed-thumb':'veg-thumb-box'}" style="width:28px;height:28px;">${getVegSvg(b.vegId, b.traits, 22)}<span class="veg-thumb-kind">${isSeed?'🌱':'🧺'}</span></span>
+              <span class="badge ${isSeed?'good':'gold'}">${isSeed?'種':'野菜'}</span>
+              <span style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${label}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <span style="font-size:11px;color:#ffd166;font-weight:700;">+${b.price}G</span>
+              <button class="btn-secondary" data-ret-box="${bi}" style="padding:2px 7px;font-size:10.5px;">↩ 戻す</button>
+            </div>
+          </div>`;
+        });
+      }
+      html += `</div>`;
+
+      const totalSeeds = state.seeds.reduce((a, b) => a + b.count, 0);
+      html += `<div class="sub-tabs">
+        <button class="sub-tab-btn ${uiState.shipTarget==='veggies'?'active':''}" data-shipt="veggies">🧺 野菜を出荷 (${state.veggies.length}/${getMaxStorageSlots()})</button>
+        <button class="sub-tab-btn ${uiState.shipTarget==='seeds'?'active':''}" data-shipt="seeds">🌱 種を出荷 (${totalSeeds}粒)</button>
+      </div>`;
+
+      if (uiState.shipTarget === 'veggies') {
+        const unlockableCount = state.veggies.filter(v => !v.locked).length;
+        html += renderFilterSortBar(state.veggies, 'veg');
+        html += `<div class="section-title">
+          <span>🧺 収穫済み野菜を出荷 (${state.veggies.length}/${getMaxStorageSlots()})</span>
+          ${unlockableCount > 0 ? `<button class="btn-secondary" id="btnSellAllVeg" style="padding:2px 8px;font-size:11px;">🔒以外すべて出荷箱へ (${unlockableCount})</button>` : ''}
+        </div>`;
+        const vegEntries = applyFilterAndSort(state.veggies.map((v, idx) => ({ ...v, idx })), 'veg');
+        if (state.veggies.length === 0) html += `<div class="row-box">出荷できる収穫済み野菜がありません。</div>`;
+        else if (vegEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する野菜がありません。</div>`;
+        else {
+          html += `<div class="card-grid">`;
+          vegEntries.forEach(veg => {
+            const price = calcVegSellPrice(veg);
+            html += renderVegCardHtml(veg, {
+              cardClass: 'card-veg', thumbClass: 'veg-thumb-box', thumbKind: '🧺',
+              lockAttr: `data-lock-veg="${veg.idx}"`,
+              rightBadge: `<span class="badge ${veg.ripe?'gold':'bad'}">野菜・${veg.ripe?'完熟':'未熟'}</span>`,
+              footerHtml: veg.locked
+                ? `<button class="btn-secondary" disabled style="margin-top:auto;padding:4px 6px;font-size:11px;">🔒 ロック中 (出荷不可)</button>`
+                : `<button class="btn-green" data-sell-veg="${veg.idx}" style="margin-top:auto;padding:4px 6px;font-size:11px;">📦 出荷箱へ (${price}G)</button>`
+            });
+          });
+          html += `</div>`;
+        }
+      } else {
+        html += renderFilterSortBar(state.seeds, 'seed');
+        html += `<div class="section-title">
+          <span>🌱 余った種を出荷 (${totalSeeds}粒)</span>
+          <span style="font-size:11px;color:var(--text-sub);">種売価は野菜の25%</span>
+        </div>`;
+        const seedEntries = applyFilterAndSort(state.seeds.map((s, idx) => ({ ...s, idx })), 'seed');
+        if (state.seeds.length === 0) html += `<div class="row-box">出荷できる種がありません。</div>`;
+        else if (seedEntries.length === 0) html += `<div class="row-box">絞り込み条件に一致する種がありません。</div>`;
+        else {
+          html += `<div class="card-grid">`;
+          seedEntries.forEach(lot => {
+            const unitP = calcSeedSellPrice(lot);
+            const sellHtml = lot.locked
+              ? `<button class="btn-secondary" disabled style="margin-top:auto;padding:3px 5px;font-size:10.5px;">🔒 ロック中 (出荷不可)</button>`
+              : `<div class="sell-row">
+                  <button class="btn-green" data-sell-seed1="${lot.idx}">📦 1粒(${unitP}G)</button>
+                  ${lot.count >= 2 ? `<button class="btn-secondary" data-sell-seedall="${lot.idx}" style="border-color:#95d5b2;">全粒(${unitP * lot.count}G)</button>` : ''}
+                </div>`;
+            html += renderVegCardHtml(lot, {
+              cardClass: 'card-seed', thumbClass: 'seed-thumb', thumbKind: '🌱',
+              lockAttr: `data-lock-seed="${lot.idx}"`,
+              rightBadge: `<span class="badge good">種 ×${lot.count}</span>`,
+              footerHtml: `<div style="font-size:10px;color:var(--text-muted);">成長:${getGrowthDays(lot.vegId, lot.traits)}日 ｜ 売値:${unitP}G/粒</div>${sellHtml}`
+            });
+          });
+          html += `</div>`;
+        }
+      }
+
+      el.innerHTML = html;
+      bindFilterSortEvents(el); bindRadarZoomEvents(el); bindLockButtons(el);
+      el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { Sound.playClick(); uiState.shopSubTab = b.dataset.st; renderAll(); });
+      el.querySelectorAll('[data-shipt]').forEach(b => b.onclick = () => { Sound.playClick(); uiState.shipTarget = b.dataset.shipt; renderAll(); });
+      el.querySelectorAll('[data-ret-box]').forEach(b => b.onclick = () => returnFromShippingBox(parseInt(b.dataset.retBox, 10)));
+      const emptyBtn = el.querySelector('#btnEmptyShipBox');
+      if (emptyBtn) emptyBtn.onclick = emptyShippingBox;
+
+      el.querySelectorAll('[data-sell-veg]').forEach(b => b.onclick = () => shipVegToBox(parseInt(b.dataset.sellVeg, 10)));
+      const sellAllBtn = el.querySelector('#btnSellAllVeg');
+      if (sellAllBtn) sellAllBtn.onclick = () => {
+        let count = 0;
+        for (let i = state.veggies.length - 1; i >= 0; i--) {
+          if (!state.veggies[i].locked) {
+            const veg = state.veggies[i];
+            state.shippingBox.push({ kind: 'veg', vegId: veg.vegId, stats: { ...veg.stats }, traits: [...veg.traits], ripe: !!veg.ripe, count: 1, price: calcVegSellPrice(veg) });
+            state.veggies.splice(i, 1);
+            count++;
+          }
+        }
+        uiState.selectedContestVegIdx = 0;
+        Sound.playClick(); showToast(`📦 ロック以外の${count}個を出荷箱へ入れました`); saveState(); renderAll();
+      };
+      el.querySelectorAll('[data-sell-seed1]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation(); shipSeedToBox(parseInt(b.dataset.sellSeed1, 10), 1);
+      }));
+      el.querySelectorAll('[data-sell-seedall]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(b.dataset.sellSeedall, 10);
+        if (state.seeds[idx]) shipSeedToBox(idx, state.seeds[idx].count);
+      }));
       return;
     }
 
@@ -3151,9 +3387,11 @@
         html += `<div class="card-grid">`;
         vegEntries.forEach(v => {
           html += renderVegCardHtml(v, {
+            cardClass: 'card-veg', thumbClass: 'veg-thumb-box', thumbKind: '🧺',
             selected: uiState.selectedContestVegIdx === v.idx,
             dataAttr: `data-cveg="${v.idx}"`, lockAttr: `data-lock-veg="${v.idx}"`,
-            rightBadge: `<span class="badge gold">予想 ${calcContestScore(v, cType)}点</span>`
+            rightBadge: `<span class="badge gold">予想 ${calcContestScore(v, cType)}点</span>`,
+            footerHtml: `<div style="font-size:10px;color:var(--text-muted);">状態: 野菜・${v.ripe?'完熟':'未熟'}</div>`
           });
         });
         html += `</div>`;
@@ -3383,7 +3621,7 @@
           <div class="badge rare" style="margin-bottom:4px;">${modeTitle}</div>
           ${wasNew ? '<div class="badge gold" style="font-size:12px;">✨ NEW! 新種発見！</div>' : ''}
           <div style="display:flex;justify-content:center;margin:8px 0;">
-            <div class="veg-thumb" style="width:52px;height:52px;">${getVegSvg(vegId, traits, 46)}</div>
+            <div class="veg-thumb seed-thumb" style="width:52px;height:52px;">${getVegSvg(vegId, traits, 46)}<span class="veg-thumb-kind">🌱</span></div>
           </div>
           <h3 style="margin:4px 0;color:#ffd166;">${v.name} の種 ×${countNum}</h3>
           <div style="font-size:11px;color:#95d5b2;"><strong>${subNote}</strong></div>
@@ -3454,8 +3692,8 @@
       <div class="row-box">
         <strong>📖 遊び方＆新仕様ガイド</strong>
         <ul style="padding-left:18px;margin:6px 0;font-size:12px;">
-          <li><b>交配確定ルール:</b> 両親とも〇(+1)／×(-1)の軸は確定し、共通特性も確定継承されます。</li>
-          <li><b>出荷箱システム:</b> 当日中はいつでも手持ちへ戻せ、翌日朝に一括精算されます。</li>
+          <li><b>交配確定ルール:</b> 両親とも〇(+1)／×(-1)の軸と共通特性は確定継承！レア特性は同種15%・異種誕生30%で付与されます。</li>
+          <li><b>出荷箱システム:</b> 「ショップ＞📦出荷箱」から種と野菜を出荷できます。当日中は手持ちに戻せ、翌日朝に一括精算されます。</li>
           <li><b>大会4名勝負:</b> 良質大会は〇(+1)、悪質大会は全軸×(-1)が高評価！（巨大は良質+／悪質-20）</li>
           <li><b>黄金の種:</b> 交配の親Bにセットすると親Aを消費せず👑黄金を確定付与できます。</li>
         </ul>
@@ -3529,7 +3767,7 @@
   }
 
   /* ==========================================================================
-     11. 入力イベント＆メインループ（別タブ誤操作防止・BGM・非表示停止）
+     11. 入力イベント＆メインループ（モード別ジオメトリ判定・BGM・非表示停止）
      ========================================================================== */
   function handleCanvasTap(clientX, clientY) {
     if (state.phase !== 'day') return;
@@ -3542,22 +3780,38 @@
     const col = Math.floor((x - g.startX) / g.cellW);
     if (col < 0 || col >= g.cols) return;
 
-    if (y >= g.defTop && y < g.defTop + g.defRowH * 2) {
-      const defRow = Math.floor((y - g.defTop) / g.defRowH);
-      if (uiState.activeTab !== 'defense') {
-        uiState.activeTab = 'defense';
-        Sound.playClick(); showToast('🛡️ 防衛・罠タブに切り替えました。もう一度マスをタップしてください'); renderAll(); return;
+    if (g.mode === 'defense') {
+      if (y >= g.defTop && y < g.defTop + g.defRowH * 2) {
+        const defRow = Math.floor((y - g.defTop) / g.defRowH);
+        if (uiState.activeTab !== 'defense') {
+          uiState.activeTab = 'defense';
+          Sound.playClick(); showToast('🛡️ 防衛・罠タブに切り替えました。もう一度マスをタップしてください'); renderAll(); return;
+        }
+        handleDefenseCellTap(defRow * g.cols + col);
       }
-      handleDefenseCellTap(defRow * g.cols + col);
       return;
     }
 
+    if (g.mode === 'farm') {
+      if (y >= g.farmTop && y < g.farmTop + g.farmRowH * g.cols) {
+        const farmRow = Math.floor((y - g.farmTop) / g.farmRowH);
+        if (uiState.activeTab !== 'farm') {
+          uiState.activeTab = 'farm';
+          Sound.playClick(); showToast('🌱 畑タブに切り替えました。もう一度マスをタップしてください'); renderAll(); return;
+        }
+        handleFarmCellTap(farmRow * g.cols + col);
+      }
+      return;
+    }
+
+    // fullモード時のフォールバック
+    if (y >= g.defTop && y < g.defTop + g.defRowH * 2) {
+      const defRow = Math.floor((y - g.defTop) / g.defRowH);
+      handleDefenseCellTap(defRow * g.cols + col);
+      return;
+    }
     if (y >= g.farmTop && y < g.farmTop + g.farmRowH * g.cols) {
       const farmRow = Math.floor((y - g.farmTop) / g.farmRowH);
-      if (uiState.activeTab !== 'farm') {
-        uiState.activeTab = 'farm';
-        Sound.playClick(); showToast('🌱 畑タブに切り替えました。もう一度マスをタップしてください'); renderAll(); return;
-      }
       handleFarmCellTap(farmRow * g.cols + col);
     }
   }
